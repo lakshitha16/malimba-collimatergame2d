@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 02 - Create amphitheater environment
+ * Phase 03 - Build game object layout
  */
 
 const GAME_CONFIG = {
@@ -17,6 +17,48 @@ canvas.height = GAME_CONFIG.height;
 
 let lastTimestamp = 0;
 let elapsedTime = 0;
+
+// Organized game object state variables
+const gameState = {
+    source: {
+        x: 135,
+        y: 332,
+        radius: 20,
+        angle: 0,
+        color: "#ffb347",
+        glowColor: "rgba(255, 179, 71, 0.35)",
+        active: true,
+    },
+    collimator: {
+        nodeA: {
+            x: 330,
+            y: 332,
+            radius: 16,
+            slitWidth: 28,
+            color: "#6ee7b7",
+        },
+        nodeB: {
+            x: 470,
+            y: 332,
+            radius: 16,
+            slitWidth: 18,
+            color: "#6ee7b7",
+        },
+    },
+    targetAperture: {
+        x: 665,
+        y: 332,
+        radius: 24,
+        innerRadius: 12,
+        color: "#93c5fd",
+        aligned: false,
+    },
+    paths: [
+        { from: "source", to: "nodeA" },
+        { from: "nodeA", to: "nodeB" },
+        { from: "nodeB", to: "targetAperture" },
+    ],
+};
 
 // Ambient floating musical dust/motes
 const motes = Array.from({ length: 28 }, (_, i) => ({
@@ -254,6 +296,122 @@ function drawAtmosphere(context) {
 }
 
 /**
+ * Draw connecting conduit paths between source, collimator nodes, and target aperture.
+ */
+function drawConnectingPaths(context) {
+    const anchors = {
+        source: gameState.source,
+        nodeA: gameState.collimator.nodeA,
+        nodeB: gameState.collimator.nodeB,
+        targetAperture: gameState.targetAperture,
+    };
+
+    context.save();
+    for (const path of gameState.paths) {
+        const start = anchors[path.from];
+        const end = anchors[path.to];
+
+        // Outer carved stone channel
+        context.strokeStyle = "#4b4059";
+        context.lineWidth = 10;
+        context.beginPath();
+        context.moveTo(start.x, start.y);
+        context.lineTo(end.x, end.y);
+        context.stroke();
+
+        // Inner brass/harmonic guide line
+        context.strokeStyle = "rgba(240, 195, 110, 0.45)";
+        context.lineWidth = 2;
+        context.setLineDash([8, 6]);
+        context.beginPath();
+        context.moveTo(start.x, start.y);
+        context.lineTo(end.x, end.y);
+        context.stroke();
+        context.setLineDash([]);
+    }
+    context.restore();
+}
+
+/**
+ * Draw the particle beam source emitter.
+ */
+function drawBeamSource(context) {
+    const { x, y, radius, color, glowColor } = gameState.source;
+    const pulse = 0.8 + 0.2 * Math.sin(elapsedTime * 3);
+
+    // Pedestal base
+    context.fillStyle = "#3f344d";
+    context.beginPath();
+    context.arc(x, y, radius + 7, 0, Math.PI * 2);
+    context.fill();
+
+    // Emitter glow
+    context.fillStyle = glowColor;
+    context.beginPath();
+    context.arc(x, y, radius * 1.4 * pulse, 0, Math.PI * 2);
+    context.fill();
+
+    // Core crystal
+    context.fillStyle = color;
+    context.beginPath();
+    context.arc(x, y, radius * 0.65, 0, Math.PI * 2);
+    context.fill();
+}
+
+/**
+ * Draw the two-node collimator assembly.
+ */
+function drawCollimator(context) {
+    const nodes = [gameState.collimator.nodeA, gameState.collimator.nodeB];
+
+    for (const node of nodes) {
+        // Outer stone ring
+        context.fillStyle = "#352c42";
+        context.beginPath();
+        context.arc(node.x, node.y, node.radius + 5, 0, Math.PI * 2);
+        context.fill();
+
+        // Collimator aperture slit plates (top & bottom)
+        context.fillStyle = node.color;
+        context.fillRect(node.x - 4, node.y - node.slitWidth / 2 - 8, 8, 8);
+        context.fillRect(node.x - 4, node.y + node.slitWidth / 2, 8, 8);
+
+        // Center alignment ring
+        context.strokeStyle = "rgba(110, 231, 183, 0.6)";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+        context.stroke();
+    }
+}
+
+/**
+ * Draw the target aperture receiver.
+ */
+function drawTargetAperture(context) {
+    const { x, y, radius, innerRadius, color } = gameState.targetAperture;
+
+    // Outer receiver housing
+    context.fillStyle = "#2d2638";
+    context.beginPath();
+    context.arc(x, y, radius + 6, 0, Math.PI * 2);
+    context.fill();
+
+    // Aperture ring
+    context.strokeStyle = color;
+    context.lineWidth = 4;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.stroke();
+
+    // Inner target core
+    context.fillStyle = "rgba(147, 197, 253, 0.25)";
+    context.beginPath();
+    context.arc(x, y, innerRadius, 0, Math.PI * 2);
+    context.fill();
+}
+
+/**
  * Render the current frame to the canvas.
  * @param {CanvasRenderingContext2D} context - The 2D rendering context.
  */
@@ -262,6 +420,10 @@ function render(context) {
     drawAmphitheaterTiers(context);
     drawCentralWalkway(context);
     drawMarimbaPlatforms(context);
+    drawConnectingPaths(context);
+    drawBeamSource(context);
+    drawCollimator(context);
+    drawTargetAperture(context);
     drawPillars(context);
     drawAtmosphere(context);
 }
