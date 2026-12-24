@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 13 - Implement collision and hazard system
+ * Phase 14 - Create HUD and feedback system
  */
 
 const PITCH_PRESETS = [
@@ -116,7 +116,18 @@ const gameState = {
     ],
     status: "playing", // "playing" | "detected"
     failureReason: "",
+    hud: {
+        level: 1,
+        alignmentPercent: 0,
+        feedbackText: "",
+        feedbackTimer: 0,
+    },
 };
+
+function showFeedback(text, duration = 1.6) {
+    gameState.hud.feedbackText = text;
+    gameState.hud.feedbackTimer = duration;
+}
 
 function addNoise(amount) {
     const s = gameState.sound;
@@ -153,6 +164,7 @@ window.addEventListener("keydown", (e) => {
         node.pitchAngle = preset.pitchAngle;
         node.slitWidth = preset.slitWidth;
         addNoise(15);
+        showFeedback(`Node ${gameState.collimator.selectedNode === "nodeA" ? 1 : 2} Tuned: ${preset.note}`);
     }
     keysPressed.add(e.code);
 });
@@ -422,6 +434,9 @@ function updateBeam(dt) {
     }
 
     if (hitsTarget > 0 && narrowedSlit) {
+        if (!ta.aligned) {
+            showFeedback("Target Aperture Aligned!", 2.0);
+        }
         ta.aligned = true;
         ta.status = "aligned";
     } else if (nearTargetPlane > 0) {
@@ -431,6 +446,13 @@ function updateBeam(dt) {
         ta.aligned = false;
         ta.status = "idle";
     }
+
+    // Compute alignment percentage for HUD
+    const angleScoreA = Math.max(0, 1 - Math.abs(collimator.nodeA.pitchAngle) / 0.35);
+    const angleScoreB = Math.max(0, 1 - Math.abs(collimator.nodeB.pitchAngle) / 0.35);
+    const slitScore = Math.max(0, 1 - Math.max(0, collimator.nodeB.slitWidth - 12) / 22);
+    const targetBonus = ta.aligned ? 1 : 0.7;
+    gameState.hud.alignmentPercent = Math.round(((angleScoreA + angleScoreB + slitScore) / 3) * targetBonus * 100);
 }
 
 /**
@@ -540,6 +562,10 @@ function checkHazardsAndCollisions() {
  */
 function update(dt) {
     elapsedTime += dt;
+
+    if (gameState.hud.feedbackTimer > 0) {
+        gameState.hud.feedbackTimer = Math.max(0, gameState.hud.feedbackTimer - dt);
+    }
 
     if (gameState.status === "playing") {
         updatePlayer(dt);
@@ -1106,6 +1132,75 @@ function drawSentries(context) {
 }
 
 /**
+ * Draw the complete HUD: level, objective, alignment %, collimator status, sentry status, and feedback.
+ */
+function drawHUD(context) {
+    const { hud, collimator, sentries, targetAperture } = gameState;
+    const anyAlert = sentries.some((s) => s.state === "alert");
+
+    context.save();
+
+    // Top-center: Level & Objective Progress
+    context.fillStyle = "rgba(20, 16, 28, 0.78)";
+    context.fillRect(280, 14, 240, 40);
+
+    context.fillStyle = "#f5d061";
+    context.font = "bold 12px system-ui, sans-serif";
+    context.textAlign = "center";
+    const activePos = targetAperture.positions[targetAperture.activeIndex];
+    context.fillText(`LEVEL ${hud.level} — ${activePos.label.toUpperCase()} APERTURE`, 400, 30);
+
+    context.fillStyle = targetAperture.aligned ? "#6ee7b7" : "#cbd5e1";
+    context.font = "11px system-ui, sans-serif";
+    context.fillText(
+        targetAperture.aligned ? "Objective: Aligned (1/1)" : "Objective: Narrow & Align Beam (0/1)",
+        400,
+        46
+    );
+
+    // Top-right: Beam Alignment % & Collimator Status
+    const rx = 590;
+    const ry = 14;
+    const rw = 190;
+    context.fillStyle = "rgba(20, 16, 28, 0.78)";
+    context.fillRect(rx, ry, rw, 52);
+
+    context.fillStyle = "#e6edf3";
+    context.font = "bold 11px system-ui, sans-serif";
+    context.textAlign = "left";
+    context.fillText(`ALIGNMENT: ${hud.alignmentPercent}%`, rx + 8, ry + 15);
+
+    context.fillStyle = "#2d2638";
+    context.fillRect(rx + 8, ry + 20, rw - 16, 8);
+    context.fillStyle = hud.alignmentPercent >= 85 ? "#6ee7b7" : "#93c5fd";
+    context.fillRect(rx + 8, ry + 20, ((rw - 16) * hud.alignmentPercent) / 100, 8);
+
+    const noteA = PITCH_PRESETS[collimator.nodeA.pitchIndex].note;
+    const noteB = PITCH_PRESETS[collimator.nodeB.pitchIndex].note;
+    context.fillStyle = "#cbd5e1";
+    context.font = "11px system-ui, sans-serif";
+    context.fillText(`Collimator: 1(${noteA})  2(${noteB})`, rx + 8, ry + 43);
+
+    // Sentry status badge below noise meter
+    context.fillStyle = "rgba(20, 16, 28, 0.78)";
+    context.fillRect(14, 52, 182, 22);
+    context.fillStyle = anyAlert ? "#f87171" : "#94a3b8";
+    context.font = "bold 11px system-ui, sans-serif";
+    context.fillText(`SENTRIES: ${anyAlert ? "ALERTED" : "PATROL"}`, 20, 67);
+
+    // Visual feedback toast for successful adjustments
+    if (hud.feedbackTimer > 0 && hud.feedbackText) {
+        const alpha = Math.min(1, hud.feedbackTimer / 0.4);
+        context.fillStyle = `rgba(110, 231, 183, ${alpha})`;
+        context.font = "bold 14px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText(hud.feedbackText, 400, 80);
+    }
+
+    context.restore();
+}
+
+/**
  * Draw warning indicators and the detection failure overlay.
  */
 function drawHazardWarnings(context) {
@@ -1162,6 +1257,7 @@ function render(context) {
     drawPillars(context);
     drawAtmosphere(context);
     drawNoiseMeter(context);
+    drawHUD(context);
     drawHazardWarnings(context);
 }
 
