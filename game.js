@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 04 - Implement player controller
+ * Phase 05 - Add particle beam system
  */
 
 const GAME_CONFIG = {
@@ -66,6 +66,13 @@ const gameState = {
         facingX: 0,
         facingY: -1,
         color: "#f5d061",
+    },
+    beam: {
+        particles: [],
+        spawnTimer: 0,
+        spawnInterval: 0.14,
+        speed: 240,
+        rayOffsets: [-12, -6, 0, 6, 12],
     },
 };
 
@@ -186,6 +193,43 @@ function updatePlayer(dt) {
 }
 
 /**
+ * Emit and animate parallel light-ray particles from the beam source.
+ * @param {number} dt - Delta time in seconds.
+ */
+function updateBeam(dt) {
+    const { source, beam } = gameState;
+    if (!source.active) return;
+
+    beam.spawnTimer += dt;
+    while (beam.spawnTimer >= beam.spawnInterval) {
+        beam.spawnTimer -= beam.spawnInterval;
+
+        for (const offsetY of beam.rayOffsets) {
+            beam.particles.push({
+                x: source.x + source.radius * 0.6,
+                y: source.y + offsetY,
+                vx: Math.cos(source.angle) * beam.speed,
+                vy: Math.sin(source.angle) * beam.speed,
+                length: 22,
+                life: 0,
+                maxLife: 2.5,
+            });
+        }
+    }
+
+    for (let i = beam.particles.length - 1; i >= 0; i--) {
+        const p = beam.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life += dt;
+
+        if (p.life >= p.maxLife || p.x > GAME_CONFIG.width + 30) {
+            beam.particles.splice(i, 1);
+        }
+    }
+}
+
+/**
  * Update game state.
  * @param {number} dt - Delta time in seconds since the last frame.
  */
@@ -193,6 +237,7 @@ function update(dt) {
     elapsedTime += dt;
 
     updatePlayer(dt);
+    updateBeam(dt);
 
     for (const mote of motes) {
         mote.y += mote.speedY * dt;
@@ -430,6 +475,38 @@ function drawConnectingPaths(context) {
 }
 
 /**
+ * Draw the animated parallel light rays emitted from the particle beam source.
+ */
+function drawBeam(context) {
+    const { particles } = gameState.beam;
+
+    context.save();
+    for (const p of particles) {
+        const fadeIn = Math.min(1, p.life / 0.15);
+        const fadeOut = Math.max(0, 1 - Math.max(0, p.life - (p.maxLife - 0.35)) / 0.35);
+        const alpha = fadeIn * fadeOut;
+
+        // Soft outer glow
+        context.strokeStyle = `rgba(255, 196, 90, ${0.28 * alpha})`;
+        context.lineWidth = 5;
+        context.lineCap = "round";
+        context.beginPath();
+        context.moveTo(p.x - p.length, p.y);
+        context.lineTo(p.x, p.y);
+        context.stroke();
+
+        // Bright inner ray core
+        context.strokeStyle = `rgba(255, 240, 185, ${0.9 * alpha})`;
+        context.lineWidth = 2;
+        context.beginPath();
+        context.moveTo(p.x - p.length * 0.85, p.y);
+        context.lineTo(p.x, p.y);
+        context.stroke();
+    }
+    context.restore();
+}
+
+/**
  * Draw the particle beam source emitter.
  */
 function drawBeamSource(context) {
@@ -553,6 +630,7 @@ function render(context) {
     drawCentralWalkway(context);
     drawMarimbaPlatforms(context);
     drawConnectingPaths(context);
+    drawBeam(context);
     drawBeamSource(context);
     drawCollimator(context);
     drawTargetAperture(context);
