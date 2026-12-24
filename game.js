@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 06 - Implement two-node collimator
+ * Phase 07 - Add beam narrowing mechanics
  */
 
 const GAME_CONFIG = {
@@ -77,6 +77,7 @@ const gameState = {
         spawnInterval: 0.14,
         speed: 240,
         rayOffsets: [-12, -6, 0, 6, 12],
+        collimated: false,
     },
 };
 
@@ -140,6 +141,13 @@ window.addEventListener("mousemove", (e) => {
 window.addEventListener("mouseup", () => {
     gameState.collimator.draggingNode = null;
 });
+
+canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const node = gameState.collimator[gameState.collimator.selectedNode];
+    const delta = e.deltaY > 0 ? 2 : -2;
+    node.slitWidth = Math.max(8, Math.min(34, node.slitWidth + delta));
+}, { passive: false });
 
 // Ambient floating musical dust/motes
 const motes = Array.from({ length: 28 }, (_, i) => ({
@@ -240,19 +248,26 @@ function updatePlayer(dt) {
 }
 
 /**
- * Update collimator mallet-pitch angles from keyboard controls.
+ * Update collimator mallet-pitch angles and slit widths from keyboard controls.
  * @param {number} dt - Delta time in seconds.
  */
 function updateCollimator(dt) {
     const { collimator } = gameState;
     const node = collimator[collimator.selectedNode];
     const rotateSpeed = 1.6;
+    const slitSpeed = 24;
 
     if (keysPressed.has("KeyQ")) {
         node.pitchAngle = Math.max(-Math.PI / 4, node.pitchAngle - rotateSpeed * dt);
     }
     if (keysPressed.has("KeyE")) {
         node.pitchAngle = Math.min(Math.PI / 4, node.pitchAngle + rotateSpeed * dt);
+    }
+    if (keysPressed.has("KeyR")) {
+        node.slitWidth = Math.max(8, node.slitWidth - slitSpeed * dt);
+    }
+    if (keysPressed.has("KeyF")) {
+        node.slitWidth = Math.min(34, node.slitWidth + slitSpeed * dt);
     }
 }
 
@@ -289,28 +304,43 @@ function updateBeam(dt) {
         p.y += p.vy * dt;
         p.life += dt;
 
-        // Deflect ray at collimator nodeA
+        // Narrow and deflect ray at collimator nodeA
         if (!p.passedA && p.x >= collimator.nodeA.x) {
             p.passedA = true;
-            if (Math.abs(p.y - collimator.nodeA.y) <= collimator.nodeA.slitWidth) {
-                p.vx = Math.cos(collimator.nodeA.pitchAngle) * beam.speed;
-                p.vy = Math.sin(collimator.nodeA.pitchAngle) * beam.speed;
+            const offsetA = p.y - collimator.nodeA.y;
+            if (Math.abs(offsetA) > collimator.nodeA.slitWidth / 2) {
+                beam.particles.splice(i, 1);
+                continue;
             }
+            p.y = collimator.nodeA.y + offsetA * 0.65;
+            p.vx = Math.cos(collimator.nodeA.pitchAngle) * beam.speed;
+            p.vy = Math.sin(collimator.nodeA.pitchAngle) * beam.speed;
         }
 
-        // Deflect ray at collimator nodeB
+        // Narrow and align ray at collimator nodeB
         if (!p.passedB && p.x >= collimator.nodeB.x) {
             p.passedB = true;
-            if (Math.abs(p.y - collimator.nodeB.y) <= collimator.nodeB.slitWidth) {
-                p.vx = Math.cos(collimator.nodeB.pitchAngle) * beam.speed;
-                p.vy = Math.sin(collimator.nodeB.pitchAngle) * beam.speed;
+            const offsetB = p.y - collimator.nodeB.y;
+            if (Math.abs(offsetB) > collimator.nodeB.slitWidth / 2) {
+                beam.particles.splice(i, 1);
+                continue;
             }
+            p.y = collimator.nodeB.y + offsetB * 0.45;
+            p.vx = Math.cos(collimator.nodeB.pitchAngle) * beam.speed;
+            p.vy = Math.sin(collimator.nodeB.pitchAngle) * beam.speed;
         }
 
         if (p.life >= p.maxLife || p.x > GAME_CONFIG.width + 30) {
             beam.particles.splice(i, 1);
         }
     }
+
+    const alignedAngles =
+        Math.abs(collimator.nodeA.pitchAngle) < 0.08 &&
+        Math.abs(collimator.nodeB.pitchAngle) < 0.08;
+    const narrowedSlit = collimator.nodeB.slitWidth <= 14;
+    beam.collimated = alignedAngles && narrowedSlit;
+    gameState.targetAperture.aligned = beam.collimated;
 }
 
 /**
@@ -672,7 +702,7 @@ function drawCollimator(context) {
  * Draw the target aperture receiver.
  */
 function drawTargetAperture(context) {
-    const { x, y, radius, innerRadius, color } = gameState.targetAperture;
+    const { x, y, radius, innerRadius, color, aligned } = gameState.targetAperture;
 
     // Outer receiver housing
     context.fillStyle = "#2d2638";
@@ -681,14 +711,14 @@ function drawTargetAperture(context) {
     context.fill();
 
     // Aperture ring
-    context.strokeStyle = color;
-    context.lineWidth = 4;
+    context.strokeStyle = aligned ? "#6ee7b7" : color;
+    context.lineWidth = aligned ? 5 : 4;
     context.beginPath();
     context.arc(x, y, radius, 0, Math.PI * 2);
     context.stroke();
 
     // Inner target core
-    context.fillStyle = "rgba(147, 197, 253, 0.25)";
+    context.fillStyle = aligned ? "rgba(110, 231, 183, 0.55)" : "rgba(147, 197, 253, 0.25)";
     context.beginPath();
     context.arc(x, y, innerRadius, 0, Math.PI * 2);
     context.fill();
