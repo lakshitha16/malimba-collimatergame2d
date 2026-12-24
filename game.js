@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 18 - Implement Level 2 challenge
+ * Phase 19 - Add game states and restart
  */
 
 const PITCH_PRESETS = [
@@ -227,6 +227,10 @@ window.addEventListener("keydown", (e) => {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
         e.preventDefault();
     }
+    if (e.code === "Escape") {
+        restartGame();
+        return;
+    }
     if (e.code === "Enter") {
         if (gameState.status === "detected") {
             resetAfterDetection();
@@ -283,6 +287,18 @@ function getCanvasCoords(event) {
 
 canvas.addEventListener("mousedown", (e) => {
     const pos = getCanvasCoords(e);
+
+    // On-screen restart button click
+    if (
+        pos.x >= restartButton.x &&
+        pos.x <= restartButton.x + restartButton.width &&
+        pos.y >= restartButton.y &&
+        pos.y <= restartButton.y + restartButton.height
+    ) {
+        restartGame();
+        return;
+    }
+
     const { nodeA, nodeB } = gameState.collimator;
 
     if (Math.hypot(pos.x - nodeA.x, pos.y - nodeA.y) <= nodeA.radius + 14) {
@@ -629,9 +645,18 @@ function updateSentries(dt) {
     }
 }
 
-/**
- * Reset player, sentries, and noise after a detection failure.
- */
+const restartButton = {
+    x: 690,
+    y: 558,
+    width: 96,
+    height: 28,
+};
+
+function restartGame() {
+    gameState.player.x = 400;
+    gameState.player.y = 490;
+    loadLevel(gameState.hud.level);
+}
 function resetAfterDetection() {
     gameState.player.x = 400;
     gameState.player.y = 490;
@@ -943,6 +968,22 @@ function drawConnectingPaths(context) {
         context.fillText(gameState.levelConfig.tutorialHint, 400, GAME_CONFIG.height - 18);
     }
 
+    // On-screen Restart button
+    context.fillStyle = "rgba(30, 25, 42, 0.88)";
+    context.fillRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
+    context.strokeStyle = "#64748b";
+    context.lineWidth = 1.5;
+    context.strokeRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
+
+    context.fillStyle = "#e2e8f0";
+    context.font = "bold 11px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.fillText(
+        "Restart (Esc)",
+        restartButton.x + restartButton.width / 2,
+        restartButton.y + 18
+    );
+
     context.restore();
 }
 
@@ -983,6 +1024,22 @@ function drawBeam(context) {
         context.textAlign = "center";
         context.fillText(gameState.levelConfig.tutorialHint, 400, GAME_CONFIG.height - 18);
     }
+
+    // On-screen Restart button
+    context.fillStyle = "rgba(30, 25, 42, 0.88)";
+    context.fillRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
+    context.strokeStyle = "#64748b";
+    context.lineWidth = 1.5;
+    context.strokeRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
+
+    context.fillStyle = "#e2e8f0";
+    context.font = "bold 11px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.fillText(
+        "Restart (Esc)",
+        restartButton.x + restartButton.width / 2,
+        restartButton.y + 18
+    );
 
     context.restore();
 }
@@ -1246,6 +1303,22 @@ function drawNoiseMeter(context) {
         context.fillText(gameState.levelConfig.tutorialHint, 400, GAME_CONFIG.height - 18);
     }
 
+    // On-screen Restart button
+    context.fillStyle = "rgba(30, 25, 42, 0.88)";
+    context.fillRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
+    context.strokeStyle = "#64748b";
+    context.lineWidth = 1.5;
+    context.strokeRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
+
+    context.fillStyle = "#e2e8f0";
+    context.font = "bold 11px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.fillText(
+        "Restart (Esc)",
+        restartButton.x + restartButton.width / 2,
+        restartButton.y + 18
+    );
+
     context.restore();
 }
 
@@ -1361,6 +1434,22 @@ function drawHUD(context) {
         context.fillText(gameState.levelConfig.tutorialHint, 400, GAME_CONFIG.height - 18);
     }
 
+    // On-screen Restart button
+    context.fillStyle = "rgba(30, 25, 42, 0.88)";
+    context.fillRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
+    context.strokeStyle = "#64748b";
+    context.lineWidth = 1.5;
+    context.strokeRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
+
+    context.fillStyle = "#e2e8f0";
+    context.font = "bold 11px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.fillText(
+        "Restart (Esc)",
+        restartButton.x + restartButton.width / 2,
+        restartButton.y + 18
+    );
+
     context.restore();
 }
 
@@ -1389,7 +1478,7 @@ function drawHazardWarnings(context) {
         context.fillStyle = "#f87171";
         context.font = "bold 34px system-ui, sans-serif";
         context.textAlign = "center";
-        context.fillText("DETECTED", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 20);
+        context.fillText("GAME OVER", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 20);
 
         context.fillStyle = "#e6edf3";
         context.font = "16px system-ui, sans-serif";
