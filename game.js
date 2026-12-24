@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 14 - Create HUD and feedback system
+ * Phase 15 - Develop Level 1 tutorial
  */
 
 const PITCH_PRESETS = [
@@ -122,7 +122,42 @@ const gameState = {
         feedbackText: "",
         feedbackTimer: 0,
     },
+    levelConfig: {
+        dampenersEnabled: false,
+        sentriesEnabled: false,
+        tutorialHint: "Tutorial: 1/2 Select Node | Z/X Pitch Preset | Q/E Angle | R/F Narrow",
+    },
 };
+
+/**
+ * Configure game state for the specified level.
+ * @param {number} levelNumber - 1-indexed level number.
+ */
+function loadLevel(levelNumber) {
+    gameState.hud.level = levelNumber;
+    gameState.status = "playing";
+    gameState.failureReason = "";
+    gameState.sound.noiseLevel = 0;
+    gameState.sound.alerted = false;
+
+    if (levelNumber === 1) {
+        gameState.levelConfig.dampenersEnabled = false;
+        gameState.levelConfig.sentriesEnabled = false;
+        gameState.targetAperture.positions = [{ x: 665, y: 332, label: "Center" }];
+        gameState.targetAperture.activeIndex = 0;
+        gameState.targetAperture.x = 665;
+        gameState.targetAperture.y = 332;
+
+        // Start nodes slightly off-center for introductory tuning
+        gameState.collimator.nodeA.pitchIndex = 1;
+        gameState.collimator.nodeA.pitchAngle = PITCH_PRESETS[1].pitchAngle;
+        gameState.collimator.nodeA.slitWidth = PITCH_PRESETS[1].slitWidth;
+
+        gameState.collimator.nodeB.pitchIndex = 3;
+        gameState.collimator.nodeB.pitchAngle = PITCH_PRESETS[3].pitchAngle;
+        gameState.collimator.nodeB.slitWidth = PITCH_PRESETS[3].slitWidth;
+    }
+}
 
 function showFeedback(text, duration = 1.6) {
     gameState.hud.feedbackText = text;
@@ -570,11 +605,15 @@ function update(dt) {
     if (gameState.status === "playing") {
         updatePlayer(dt);
         updateCollimator(dt);
-        updateDampeners();
+        if (gameState.levelConfig.dampenersEnabled) {
+            updateDampeners();
+        }
         updateBeam(dt);
         updateSoundDetection(dt);
-        updateSentries(dt);
-        checkHazardsAndCollisions();
+        if (gameState.levelConfig.sentriesEnabled) {
+            updateSentries(dt);
+            checkHazardsAndCollisions();
+        }
     }
 
     for (const mote of motes) {
@@ -809,6 +848,15 @@ function drawConnectingPaths(context) {
         context.stroke();
         context.setLineDash([]);
     }
+    if (gameState.levelConfig.tutorialHint && gameState.hud.level === 1) {
+        context.fillStyle = "rgba(20, 16, 28, 0.78)";
+        context.fillRect(140, GAME_CONFIG.height - 34, 520, 24);
+        context.fillStyle = "#cbd5e1";
+        context.font = "11px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText(gameState.levelConfig.tutorialHint, 400, GAME_CONFIG.height - 18);
+    }
+
     context.restore();
 }
 
@@ -841,6 +889,15 @@ function drawBeam(context) {
         context.lineTo(p.x, p.y);
         context.stroke();
     }
+    if (gameState.levelConfig.tutorialHint && gameState.hud.level === 1) {
+        context.fillStyle = "rgba(20, 16, 28, 0.78)";
+        context.fillRect(140, GAME_CONFIG.height - 34, 520, 24);
+        context.fillStyle = "#cbd5e1";
+        context.font = "11px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText(gameState.levelConfig.tutorialHint, 400, GAME_CONFIG.height - 18);
+    }
+
     context.restore();
 }
 
@@ -1091,6 +1148,15 @@ function drawNoiseMeter(context) {
     context.moveTo(threshX, barY - 2);
     context.lineTo(threshX, barY + height + 2);
     context.stroke();
+    if (gameState.levelConfig.tutorialHint && gameState.hud.level === 1) {
+        context.fillStyle = "rgba(20, 16, 28, 0.78)";
+        context.fillRect(140, GAME_CONFIG.height - 34, 520, 24);
+        context.fillStyle = "#cbd5e1";
+        context.font = "11px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText(gameState.levelConfig.tutorialHint, 400, GAME_CONFIG.height - 18);
+    }
+
     context.restore();
 }
 
@@ -1197,6 +1263,15 @@ function drawHUD(context) {
         context.fillText(hud.feedbackText, 400, 80);
     }
 
+    if (gameState.levelConfig.tutorialHint && gameState.hud.level === 1) {
+        context.fillStyle = "rgba(20, 16, 28, 0.78)";
+        context.fillRect(140, GAME_CONFIG.height - 34, 520, 24);
+        context.fillStyle = "#cbd5e1";
+        context.font = "11px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText(gameState.levelConfig.tutorialHint, 400, GAME_CONFIG.height - 18);
+    }
+
     context.restore();
 }
 
@@ -1246,13 +1321,17 @@ function render(context) {
     drawAmphitheaterTiers(context);
     drawCentralWalkway(context);
     drawMarimbaPlatforms(context);
-    drawDampeners(context);
+    if (gameState.levelConfig.dampenersEnabled) {
+        drawDampeners(context);
+    }
     drawConnectingPaths(context);
     drawBeam(context);
     drawBeamSource(context);
     drawCollimator(context);
     drawTargetAperture(context);
-    drawSentries(context);
+    if (gameState.levelConfig.sentriesEnabled) {
+        drawSentries(context);
+    }
     drawPlayer(context);
     drawPillars(context);
     drawAtmosphere(context);
@@ -1276,7 +1355,9 @@ function gameLoop(timestamp) {
     update(dt);
     render(ctx);
 
-    requestAnimationFrame(gameLoop);
+    loadLevel(1);
+requestAnimationFrame(gameLoop);
 }
 
+loadLevel(1);
 requestAnimationFrame(gameLoop);
