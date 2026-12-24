@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 17 - Build Level 2 advanced environment
+ * Phase 18 - Implement Level 2 challenge
  */
 
 const PITCH_PRESETS = [
@@ -440,6 +440,14 @@ function updateCollimator(dt) {
         node.slitWidth = Math.min(34, node.slitWidth + slitSpeed * dt);
         addNoise(24 * dt);
     }
+    if (keysPressed.has("KeyI")) {
+        node.y = Math.max(250, node.y - 90 * dt);
+        addNoise(20 * dt);
+    }
+    if (keysPressed.has("KeyK")) {
+        node.y = Math.min(415, node.y + 90 * dt);
+        addNoise(20 * dt);
+    }
 }
 
 /**
@@ -521,8 +529,11 @@ function updateBeam(dt) {
 
     const alignedAngles =
         Math.abs(collimator.nodeA.pitchAngle) < 0.08 &&
-        Math.abs(collimator.nodeB.pitchAngle) < 0.08;
-    const narrowedSlit = collimator.nodeB.slitWidth <= 14;
+        Math.abs(collimator.nodeB.pitchAngle) < 0.08 &&
+        (!collimator.nodeC.enabled || Math.abs(collimator.nodeC.pitchAngle) < 0.08);
+    const narrowedSlit =
+        collimator.nodeB.slitWidth <= 14 &&
+        (!collimator.nodeC.enabled || collimator.nodeC.slitWidth <= 14);
     beam.collimated = alignedAngles && narrowedSlit;
 
     // Check whether narrowed parallel rays hit the active target aperture
