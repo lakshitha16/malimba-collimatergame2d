@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 03 - Build game object layout
+ * Phase 04 - Implement player controller
  */
 
 const GAME_CONFIG = {
@@ -58,7 +58,34 @@ const gameState = {
         { from: "nodeA", to: "nodeB" },
         { from: "nodeB", to: "targetAperture" },
     ],
+    player: {
+        x: 400,
+        y: 490,
+        radius: 14,
+        speed: 190,
+        facingX: 0,
+        facingY: -1,
+        color: "#f5d061",
+    },
 };
+
+// Track currently pressed movement keys
+const keysPressed = new Set();
+
+window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+        e.preventDefault();
+    }
+    keysPressed.add(e.code);
+});
+
+window.addEventListener("keyup", (e) => {
+    keysPressed.delete(e.code);
+});
+
+window.addEventListener("blur", () => {
+    keysPressed.clear();
+});
 
 // Ambient floating musical dust/motes
 const motes = Array.from({ length: 28 }, (_, i) => ({
@@ -91,11 +118,81 @@ const pillars = [
 ];
 
 /**
+ * Resolve circle-vs-rectangle collision by pushing the circle out along the shortest axis.
+ */
+function resolveCircleRectCollision(circle, rect) {
+    const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.width));
+    const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.height));
+
+    const dx = circle.x - closestX;
+    const dy = circle.y - closestY;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq < circle.radius * circle.radius) {
+        const dist = Math.sqrt(distSq);
+        if (dist > 0.0001) {
+            const overlap = circle.radius - dist;
+            circle.x += (dx / dist) * overlap;
+            circle.y += (dy / dist) * overlap;
+        } else {
+            // Center is inside rect; push out vertically
+            circle.y = rect.y - circle.radius;
+        }
+    }
+}
+
+/**
+ * Update player movement, boundaries, and environmental collisions.
+ * @param {number} dt - Delta time in seconds.
+ */
+function updatePlayer(dt) {
+    const player = gameState.player;
+    let moveX = 0;
+    let moveY = 0;
+
+    if (keysPressed.has("KeyW") || keysPressed.has("ArrowUp")) moveY -= 1;
+    if (keysPressed.has("KeyS") || keysPressed.has("ArrowDown")) moveY += 1;
+    if (keysPressed.has("KeyA") || keysPressed.has("ArrowLeft")) moveX -= 1;
+    if (keysPressed.has("KeyD") || keysPressed.has("ArrowRight")) moveX += 1;
+
+    if (moveX !== 0 || moveY !== 0) {
+        const length = Math.hypot(moveX, moveY);
+        moveX /= length;
+        moveY /= length;
+
+        player.facingX = moveX;
+        player.facingY = moveY;
+
+        player.x += moveX * player.speed * dt;
+        player.y += moveY * player.speed * dt;
+    }
+
+    // Clamp to playable amphitheater floor boundaries
+    const minX = player.radius + 16;
+    const maxX = GAME_CONFIG.width - player.radius - 16;
+    const minY = 225 + player.radius;
+    const maxY = GAME_CONFIG.height - player.radius - 16;
+
+    player.x = Math.max(minX, Math.min(maxX, player.x));
+    player.y = Math.max(minY, Math.min(maxY, player.y));
+
+    // Collide with pillars and marimba platforms
+    for (const pillar of pillars) {
+        resolveCircleRectCollision(player, pillar);
+    }
+    for (const plat of marimbaPlatforms) {
+        resolveCircleRectCollision(player, plat);
+    }
+}
+
+/**
  * Update game state.
  * @param {number} dt - Delta time in seconds since the last frame.
  */
 function update(dt) {
     elapsedTime += dt;
+
+    updatePlayer(dt);
 
     for (const mote of motes) {
         mote.y += mote.speedY * dt;
@@ -412,6 +509,41 @@ function drawTargetAperture(context) {
 }
 
 /**
+ * Draw the player character with a soft shadow and facing indicator.
+ */
+function drawPlayer(context) {
+    const { x, y, radius, facingX, facingY, color } = gameState.player;
+
+    // Ground shadow
+    context.fillStyle = "rgba(0, 0, 0, 0.45)";
+    context.beginPath();
+    context.ellipse(x, y + radius * 0.75, radius * 0.9, radius * 0.4, 0, 0, Math.PI * 2);
+    context.fill();
+
+    // Outer harmonic aura
+    context.fillStyle = "rgba(245, 208, 97, 0.2)";
+    context.beginPath();
+    context.arc(x, y, radius + 5, 0, Math.PI * 2);
+    context.fill();
+
+    // Player body
+    context.fillStyle = color;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+
+    context.strokeStyle = "#fff3c4";
+    context.lineWidth = 2;
+    context.stroke();
+
+    // Facing indicator
+    context.fillStyle = "#2b2136";
+    context.beginPath();
+    context.arc(x + facingX * (radius * 0.45), y + facingY * (radius * 0.45), 3.5, 0, Math.PI * 2);
+    context.fill();
+}
+
+/**
  * Render the current frame to the canvas.
  * @param {CanvasRenderingContext2D} context - The 2D rendering context.
  */
@@ -424,6 +556,7 @@ function render(context) {
     drawBeamSource(context);
     drawCollimator(context);
     drawTargetAperture(context);
+    drawPlayer(context);
     drawPillars(context);
     drawAtmosphere(context);
 }
