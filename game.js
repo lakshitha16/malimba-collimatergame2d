@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 10 - Implement acoustic dampeners
+ * Phase 11 - Add sound detection mechanics
  */
 
 const PITCH_PRESETS = [
@@ -102,7 +102,21 @@ const gameState = {
         { x: 560, y: 260, radius: 18, phaseOffset: 1.0, period: 2.0, active: false, pulse: 0 },
         { x: 560, y: 405, radius: 18, phaseOffset: 1.5, period: 2.0, active: false, pulse: 0 },
     ],
+    sound: {
+        noiseLevel: 0,
+        maxNoise: 100,
+        decayRate: 18,
+        alertThreshold: 75,
+        alerted: false,
+        makingNoise: false,
+    },
 };
+
+function addNoise(amount) {
+    const s = gameState.sound;
+    s.noiseLevel = Math.min(s.maxNoise, s.noiseLevel + amount);
+    s.makingNoise = true;
+}
 
 // Track currently pressed movement keys
 const keysPressed = new Set();
@@ -120,6 +134,7 @@ window.addEventListener("keydown", (e) => {
         ta.activeIndex = (ta.activeIndex + 1) % ta.positions.length;
         ta.x = ta.positions[ta.activeIndex].x;
         ta.y = ta.positions[ta.activeIndex].y;
+        addNoise(12);
     } else if (e.code === "KeyZ" || e.code === "KeyX") {
         const node = gameState.collimator[gameState.collimator.selectedNode];
         const step = e.code === "KeyZ" ? -1 : 1;
@@ -127,6 +142,7 @@ window.addEventListener("keydown", (e) => {
         const preset = PITCH_PRESETS[node.pitchIndex];
         node.pitchAngle = preset.pitchAngle;
         node.slitWidth = preset.slitWidth;
+        addNoise(15);
     }
     keysPressed.add(e.code);
 });
@@ -262,6 +278,7 @@ function updatePlayer(dt) {
 
         player.x += moveX * player.speed * dt;
         player.y += moveY * player.speed * dt;
+        addNoise(14 * dt);
     }
 
     // Clamp to playable amphitheater floor boundaries
@@ -294,15 +311,19 @@ function updateCollimator(dt) {
 
     if (keysPressed.has("KeyQ")) {
         node.pitchAngle = Math.max(-Math.PI / 4, node.pitchAngle - rotateSpeed * dt);
+        addNoise(28 * dt);
     }
     if (keysPressed.has("KeyE")) {
         node.pitchAngle = Math.min(Math.PI / 4, node.pitchAngle + rotateSpeed * dt);
+        addNoise(28 * dt);
     }
     if (keysPressed.has("KeyR")) {
         node.slitWidth = Math.max(8, node.slitWidth - slitSpeed * dt);
+        addNoise(24 * dt);
     }
     if (keysPressed.has("KeyF")) {
         node.slitWidth = Math.min(34, node.slitWidth + slitSpeed * dt);
+        addNoise(24 * dt);
     }
 }
 
@@ -414,6 +435,19 @@ function updateDampeners() {
 }
 
 /**
+ * Update sound detection noise meter: decays when the player is quiet.
+ * @param {number} dt - Delta time in seconds.
+ */
+function updateSoundDetection(dt) {
+    const s = gameState.sound;
+    if (!s.makingNoise) {
+        s.noiseLevel = Math.max(0, s.noiseLevel - s.decayRate * dt);
+    }
+    s.alerted = s.noiseLevel >= s.alertThreshold;
+    s.makingNoise = false;
+}
+
+/**
  * Update game state.
  * @param {number} dt - Delta time in seconds since the last frame.
  */
@@ -424,6 +458,7 @@ function update(dt) {
     updateCollimator(dt);
     updateDampeners();
     updateBeam(dt);
+    updateSoundDetection(dt);
 
     for (const mote of motes) {
         mote.y += mote.speedY * dt;
@@ -905,6 +940,44 @@ function drawDampeners(context) {
 }
 
 /**
+ * Draw the sound detection noise meter HUD.
+ */
+function drawNoiseMeter(context) {
+    const { noiseLevel, maxNoise, alertThreshold, alerted } = gameState.sound;
+    const x = 20;
+    const y = 20;
+    const width = 170;
+    const height = 14;
+    const ratio = noiseLevel / maxNoise;
+
+    context.save();
+    context.fillStyle = "rgba(20, 16, 28, 0.78)";
+    context.fillRect(x - 6, y - 6, width + 12, height + 26);
+
+    context.fillStyle = "#e6edf3";
+    context.font = "bold 11px system-ui, sans-serif";
+    context.textAlign = "left";
+    context.fillText(alerted ? "NOISE: ALERT!" : `NOISE: ${Math.round(noiseLevel)}%`, x, y + 6);
+
+    const barY = y + 12;
+    context.fillStyle = "#2d2638";
+    context.fillRect(x, barY, width, height);
+
+    context.fillStyle = alerted ? "#f87171" : noiseLevel > 45 ? "#fbbf24" : "#6ee7b7";
+    context.fillRect(x, barY, width * ratio, height);
+
+    // Threshold marker
+    const threshX = x + width * (alertThreshold / maxNoise);
+    context.strokeStyle = "#f87171";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(threshX, barY - 2);
+    context.lineTo(threshX, barY + height + 2);
+    context.stroke();
+    context.restore();
+}
+
+/**
  * Render the current frame to the canvas.
  * @param {CanvasRenderingContext2D} context - The 2D rendering context.
  */
@@ -922,6 +995,7 @@ function render(context) {
     drawPlayer(context);
     drawPillars(context);
     drawAtmosphere(context);
+    drawNoiseMeter(context);
 }
 
 /**
