@@ -1,29 +1,256 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 01 - Initialize game project
+ * Phase 02 - Create amphitheater environment
  */
 
 const GAME_CONFIG = {
     width: 800,
     height: 600,
-    backgroundColor: "#161b22",
+    backgroundColor: "#141018",
 };
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
-// Configure game dimensions
 canvas.width = GAME_CONFIG.width;
 canvas.height = GAME_CONFIG.height;
 
 let lastTimestamp = 0;
+let elapsedTime = 0;
+
+// Ambient floating musical dust/motes
+const motes = Array.from({ length: 28 }, (_, i) => ({
+    x: (i * 97) % GAME_CONFIG.width,
+    y: (i * 53) % GAME_CONFIG.height,
+    radius: 1 + (i % 3) * 0.7,
+    speedY: -8 - (i % 5) * 3,
+    driftPhase: i * 0.8,
+    alpha: 0.2 + (i % 4) * 0.12,
+}));
+
+// Wooden marimba platform definitions
+const marimbaPlatforms = [
+    // Left tiered marimba wing
+    { x: 70, y: 315, width: 170, height: 34, bars: 7, hue: 24 },
+    { x: 95, y: 405, width: 190, height: 36, bars: 8, hue: 20 },
+    // Right tiered marimba wing
+    { x: 560, y: 315, width: 170, height: 34, bars: 7, hue: 24 },
+    { x: 515, y: 405, width: 190, height: 36, bars: 8, hue: 20 },
+    // Upper central resonant stage
+    { x: 285, y: 225, width: 230, height: 32, bars: 9, hue: 28 },
+];
+
+// Decorative pillar positions
+const pillars = [
+    { x: 46, y: 120, width: 34, height: 420 },
+    { x: 720, y: 120, width: 34, height: 420 },
+    { x: 215, y: 135, width: 26, height: 220 },
+    { x: 559, y: 135, width: 26, height: 220 },
+];
 
 /**
  * Update game state.
  * @param {number} dt - Delta time in seconds since the last frame.
  */
 function update(dt) {
-    // Game logic updates will go here
+    elapsedTime += dt;
+
+    for (const mote of motes) {
+        mote.y += mote.speedY * dt;
+        mote.x += Math.sin(elapsedTime * 1.2 + mote.driftPhase) * 8 * dt;
+
+        if (mote.y < -10) {
+            mote.y = GAME_CONFIG.height + 10;
+            mote.x = (mote.x + 137) % GAME_CONFIG.width;
+        }
+    }
+}
+
+/**
+ * Draw the sky/vaulted backdrop and distant ancient temple silhouettes.
+ */
+function drawBackdrop(context) {
+    const skyGrad = context.createLinearGradient(0, 0, 0, GAME_CONFIG.height);
+    skyGrad.addColorStop(0, "#120d1d");
+    skyGrad.addColorStop(0.45, "#1f182c");
+    skyGrad.addColorStop(1, "#18131c");
+    context.fillStyle = skyGrad;
+    context.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+
+    // Subtle acoustic halo behind the central stage
+    const halo = context.createRadialGradient(400, 210, 20, 400, 210, 280);
+    halo.addColorStop(0, "rgba(255, 196, 107, 0.14)");
+    halo.addColorStop(0.5, "rgba(130, 92, 180, 0.07)");
+    halo.addColorStop(1, "rgba(20, 16, 24, 0)");
+    context.fillStyle = halo;
+    context.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+}
+
+/**
+ * Draw stepped ancient amphitheater stone tiers and arches.
+ */
+function drawAmphitheaterTiers(context) {
+    const tiers = [
+        { y: 115, height: 32, color: "#2b2436", trim: "#3e344d" },
+        { y: 147, height: 34, color: "#322a3e", trim: "#483c59" },
+        { y: 181, height: 38, color: "#393047", trim: "#524566" },
+    ];
+
+    for (const tier of tiers) {
+        context.fillStyle = tier.color;
+        context.fillRect(0, tier.y, GAME_CONFIG.width, tier.height);
+
+        context.fillStyle = tier.trim;
+        context.fillRect(0, tier.y, GAME_CONFIG.width, 4);
+    }
+
+    // Carved stone arches along the upper gallery
+    context.fillStyle = "#191323";
+    for (let x = 95; x <= 665; x += 95) {
+        context.beginPath();
+        context.arc(x + 20, 150, 16, Math.PI, 0);
+        context.lineTo(x + 36, 181);
+        context.lineTo(x + 4, 181);
+        context.closePath();
+        context.fill();
+    }
+
+    // Main amphitheater stone floor
+    const floorGrad = context.createLinearGradient(0, 219, 0, GAME_CONFIG.height);
+    floorGrad.addColorStop(0, "#292330");
+    floorGrad.addColorStop(1, "#1c1822");
+    context.fillStyle = floorGrad;
+    context.fillRect(0, 219, GAME_CONFIG.width, GAME_CONFIG.height - 219);
+}
+
+/**
+ * Draw the central stone walkway with inlaid musical rune tiles.
+ */
+function drawCentralWalkway(context) {
+    // Tapered perspective walkway
+    context.fillStyle = "#3a3142";
+    context.beginPath();
+    context.moveTo(335, 255);
+    context.lineTo(465, 255);
+    context.lineTo(505, GAME_CONFIG.height);
+    context.lineTo(295, GAME_CONFIG.height);
+    context.closePath();
+    context.fill();
+
+    // Walkway border trim
+    context.strokeStyle = "#62536e";
+    context.lineWidth = 3;
+    context.stroke();
+
+    // Inlaid rune stones along the walkway
+    const pulse = 0.45 + 0.25 * Math.sin(elapsedTime * 2.2);
+    for (let i = 0; i < 6; i++) {
+        const t = i / 5;
+        const y = 285 + t * 270;
+        const halfW = 36 + t * 32;
+
+        context.strokeStyle = `rgba(240, 185, 90, ${pulse * 0.55})`;
+        context.lineWidth = 1.5;
+        context.strokeRect(400 - halfW, y, halfW * 2, 26);
+
+        // Central harmonic diamond motif
+        context.fillStyle = `rgba(255, 210, 120, ${pulse * 0.4})`;
+        context.beginPath();
+        context.moveTo(400, y + 5);
+        context.lineTo(400 + 8, y + 13);
+        context.lineTo(400, y + 21);
+        context.lineTo(400 - 8, y + 13);
+        context.closePath();
+        context.fill();
+    }
+}
+
+/**
+ * Draw wooden marimba platforms with resonator tubes and individual keys.
+ */
+function drawMarimbaPlatforms(context) {
+    for (const plat of marimbaPlatforms) {
+        // Resonator tubes beneath the platform
+        const barWidth = (plat.width - 16) / plat.bars;
+        for (let i = 0; i < plat.bars; i++) {
+            const bx = plat.x + 8 + i * barWidth;
+            const tubeHeight = 16 + Math.sin((i / plat.bars) * Math.PI) * 14;
+            context.fillStyle = "#5c4a38";
+            context.fillRect(bx + barWidth * 0.25, plat.y + plat.height, barWidth * 0.5, tubeHeight);
+        }
+
+        // Wooden frame shadow
+        context.fillStyle = "rgba(0, 0, 0, 0.35)";
+        context.fillRect(plat.x + 4, plat.y + 6, plat.width, plat.height);
+
+        // Main wooden frame
+        context.fillStyle = `hsl(${plat.hue}, 42%, 24%)`;
+        context.fillRect(plat.x, plat.y, plat.width, plat.height);
+        context.strokeStyle = `hsl(${plat.hue}, 48%, 38%)`;
+        context.lineWidth = 2;
+        context.strokeRect(plat.x, plat.y, plat.width, plat.height);
+
+        // Individual marimba wooden bars
+        for (let i = 0; i < plat.bars; i++) {
+            const bx = plat.x + 8 + i * barWidth;
+            context.fillStyle = i % 2 === 0 ? `hsl(${plat.hue + 4}, 52%, 34%)` : `hsl(${plat.hue}, 46%, 29%)`;
+            context.fillRect(bx + 2, plat.y + 5, barWidth - 4, plat.height - 10);
+        }
+    }
+}
+
+/**
+ * Draw decorative fluted stone pillars with capitals and bases.
+ */
+function drawPillars(context) {
+    for (const p of pillars) {
+        // Pillar shaft
+        const shaftGrad = context.createLinearGradient(p.x, 0, p.x + p.width, 0);
+        shaftGrad.addColorStop(0, "#3a3245");
+        shaftGrad.addColorStop(0.5, "#594e69");
+        shaftGrad.addColorStop(1, "#2f2838");
+        context.fillStyle = shaftGrad;
+        context.fillRect(p.x, p.y, p.width, p.height);
+
+        // Fluting lines
+        context.strokeStyle = "rgba(20, 16, 28, 0.45)";
+        context.lineWidth = 1.5;
+        for (let fx = p.x + 7; fx < p.x + p.width - 4; fx += 7) {
+            context.beginPath();
+            context.moveTo(fx, p.y + 16);
+            context.lineTo(fx, p.y + p.height - 16);
+            context.stroke();
+        }
+
+        // Capital (top) & Base (bottom)
+        context.fillStyle = "#6a5d7d";
+        context.fillRect(p.x - 6, p.y, p.width + 12, 14);
+        context.fillRect(p.x - 6, p.y + p.height - 14, p.width + 12, 14);
+    }
+}
+
+/**
+ * Draw glowing musical puzzle atmosphere: brazier lights, acoustic rings, and motes.
+ */
+function drawAtmosphere(context) {
+    const pulse = 0.6 + 0.4 * Math.sin(elapsedTime * 2.5);
+
+    // Subtle harmonic wave rings on the central stage
+    context.strokeStyle = `rgba(255, 200, 110, ${0.18 * pulse})`;
+    context.lineWidth = 1.5;
+    for (let r = 28; r <= 76; r += 24) {
+        context.beginPath();
+        context.ellipse(400, 241, r * 1.4, r * 0.45, 0, 0, Math.PI * 2);
+        context.stroke();
+    }
+
+    // Floating ambient motes
+    for (const mote of motes) {
+        context.fillStyle = `rgba(255, 218, 145, ${mote.alpha})`;
+        context.beginPath();
+        context.arc(mote.x, mote.y, mote.radius, 0, Math.PI * 2);
+        context.fill();
+    }
 }
 
 /**
@@ -31,8 +258,12 @@ function update(dt) {
  * @param {CanvasRenderingContext2D} context - The 2D rendering context.
  */
 function render(context) {
-    context.fillStyle = GAME_CONFIG.backgroundColor;
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    drawBackdrop(context);
+    drawAmphitheaterTiers(context);
+    drawCentralWalkway(context);
+    drawMarimbaPlatforms(context);
+    drawPillars(context);
+    drawAtmosphere(context);
 }
 
 /**
@@ -53,5 +284,4 @@ function gameLoop(timestamp) {
     requestAnimationFrame(gameLoop);
 }
 
-// Start the main animation loop
 requestAnimationFrame(gameLoop);
