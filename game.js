@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 05 - Add particle beam system
+ * Phase 06 - Implement two-node collimator
  */
 
 const GAME_CONFIG = {
@@ -30,18 +30,22 @@ const gameState = {
         active: true,
     },
     collimator: {
+        selectedNode: "nodeA",
+        draggingNode: null,
         nodeA: {
             x: 330,
             y: 332,
-            radius: 16,
+            radius: 18,
             slitWidth: 28,
+            pitchAngle: 0,
             color: "#6ee7b7",
         },
         nodeB: {
             x: 470,
             y: 332,
-            radius: 16,
+            radius: 18,
             slitWidth: 18,
+            pitchAngle: 0,
             color: "#6ee7b7",
         },
     },
@@ -83,6 +87,11 @@ window.addEventListener("keydown", (e) => {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
         e.preventDefault();
     }
+    if (e.code === "Digit1") {
+        gameState.collimator.selectedNode = "nodeA";
+    } else if (e.code === "Digit2") {
+        gameState.collimator.selectedNode = "nodeB";
+    }
     keysPressed.add(e.code);
 });
 
@@ -92,6 +101,44 @@ window.addEventListener("keyup", (e) => {
 
 window.addEventListener("blur", () => {
     keysPressed.clear();
+    gameState.collimator.draggingNode = null;
+});
+
+function getCanvasCoords(event) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+        x: (event.clientX - rect.left) * scaleX,
+        y: (event.clientY - rect.top) * scaleY,
+    };
+}
+
+canvas.addEventListener("mousedown", (e) => {
+    const pos = getCanvasCoords(e);
+    const { nodeA, nodeB } = gameState.collimator;
+
+    if (Math.hypot(pos.x - nodeA.x, pos.y - nodeA.y) <= nodeA.radius + 14) {
+        gameState.collimator.selectedNode = "nodeA";
+        gameState.collimator.draggingNode = "nodeA";
+    } else if (Math.hypot(pos.x - nodeB.x, pos.y - nodeB.y) <= nodeB.radius + 14) {
+        gameState.collimator.selectedNode = "nodeB";
+        gameState.collimator.draggingNode = "nodeB";
+    }
+});
+
+window.addEventListener("mousemove", (e) => {
+    const dragging = gameState.collimator.draggingNode;
+    if (!dragging) return;
+
+    const pos = getCanvasCoords(e);
+    const node = gameState.collimator[dragging];
+    const angle = Math.atan2(pos.y - node.y, pos.x - node.x);
+    node.pitchAngle = Math.max(-Math.PI / 4, Math.min(Math.PI / 4, angle));
+});
+
+window.addEventListener("mouseup", () => {
+    gameState.collimator.draggingNode = null;
 });
 
 // Ambient floating musical dust/motes
@@ -193,11 +240,28 @@ function updatePlayer(dt) {
 }
 
 /**
+ * Update collimator mallet-pitch angles from keyboard controls.
+ * @param {number} dt - Delta time in seconds.
+ */
+function updateCollimator(dt) {
+    const { collimator } = gameState;
+    const node = collimator[collimator.selectedNode];
+    const rotateSpeed = 1.6;
+
+    if (keysPressed.has("KeyQ")) {
+        node.pitchAngle = Math.max(-Math.PI / 4, node.pitchAngle - rotateSpeed * dt);
+    }
+    if (keysPressed.has("KeyE")) {
+        node.pitchAngle = Math.min(Math.PI / 4, node.pitchAngle + rotateSpeed * dt);
+    }
+}
+
+/**
  * Emit and animate parallel light-ray particles from the beam source.
  * @param {number} dt - Delta time in seconds.
  */
 function updateBeam(dt) {
-    const { source, beam } = gameState;
+    const { source, beam, collimator } = gameState;
     if (!source.active) return;
 
     beam.spawnTimer += dt;
@@ -213,6 +277,8 @@ function updateBeam(dt) {
                 length: 22,
                 life: 0,
                 maxLife: 2.5,
+                passedA: false,
+                passedB: false,
             });
         }
     }
@@ -222,6 +288,24 @@ function updateBeam(dt) {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.life += dt;
+
+        // Deflect ray at collimator nodeA
+        if (!p.passedA && p.x >= collimator.nodeA.x) {
+            p.passedA = true;
+            if (Math.abs(p.y - collimator.nodeA.y) <= collimator.nodeA.slitWidth) {
+                p.vx = Math.cos(collimator.nodeA.pitchAngle) * beam.speed;
+                p.vy = Math.sin(collimator.nodeA.pitchAngle) * beam.speed;
+            }
+        }
+
+        // Deflect ray at collimator nodeB
+        if (!p.passedB && p.x >= collimator.nodeB.x) {
+            p.passedB = true;
+            if (Math.abs(p.y - collimator.nodeB.y) <= collimator.nodeB.slitWidth) {
+                p.vx = Math.cos(collimator.nodeB.pitchAngle) * beam.speed;
+                p.vy = Math.sin(collimator.nodeB.pitchAngle) * beam.speed;
+            }
+        }
 
         if (p.life >= p.maxLife || p.x > GAME_CONFIG.width + 30) {
             beam.particles.splice(i, 1);
@@ -237,6 +321,7 @@ function update(dt) {
     elapsedTime += dt;
 
     updatePlayer(dt);
+    updateCollimator(dt);
     updateBeam(dt);
 
     for (const mote of motes) {
@@ -533,29 +618,53 @@ function drawBeamSource(context) {
 }
 
 /**
- * Draw the two-node collimator assembly.
+ * Draw the two-node mallet-pitch collimator assembly.
  */
 function drawCollimator(context) {
-    const nodes = [gameState.collimator.nodeA, gameState.collimator.nodeB];
+    const entries = [
+        { key: "nodeA", label: "1", node: gameState.collimator.nodeA },
+        { key: "nodeB", label: "2", node: gameState.collimator.nodeB },
+    ];
 
-    for (const node of nodes) {
+    for (const { key, label, node } of entries) {
+        const isSelected = gameState.collimator.selectedNode === key;
+
         // Outer stone ring
         context.fillStyle = "#352c42";
         context.beginPath();
         context.arc(node.x, node.y, node.radius + 5, 0, Math.PI * 2);
         context.fill();
 
-        // Collimator aperture slit plates (top & bottom)
-        context.fillStyle = node.color;
-        context.fillRect(node.x - 4, node.y - node.slitWidth / 2 - 8, 8, 8);
-        context.fillRect(node.x - 4, node.y + node.slitWidth / 2, 8, 8);
+        // Selection highlight ring
+        if (isSelected) {
+            context.strokeStyle = "#f5d061";
+            context.lineWidth = 2.5;
+            context.beginPath();
+            context.arc(node.x, node.y, node.radius + 9, 0, Math.PI * 2);
+            context.stroke();
+        }
 
-        // Center alignment ring
-        context.strokeStyle = "rgba(110, 231, 183, 0.6)";
-        context.lineWidth = 2;
+        // Rotating mallet-pitch guide bar
+        context.save();
+        context.translate(node.x, node.y);
+        context.rotate(node.pitchAngle);
+
+        context.fillStyle = node.color;
+        context.fillRect(-14, -node.slitWidth / 2 - 5, 28, 5);
+        context.fillRect(-14, node.slitWidth / 2, 28, 5);
+
+        // Mallet head indicator
+        context.fillStyle = "#f5d061";
         context.beginPath();
-        context.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
-        context.stroke();
+        context.arc(14, 0, 4, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+
+        // Node index label
+        context.fillStyle = "rgba(230, 237, 243, 0.75)";
+        context.font = "11px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText(label, node.x, node.y - node.radius - 12);
     }
 }
 
