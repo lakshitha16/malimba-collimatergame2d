@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 09 - Add mallet pitch mechanics
+ * Phase 10 - Implement acoustic dampeners
  */
 
 const PITCH_PRESETS = [
@@ -96,6 +96,12 @@ const gameState = {
         rayOffsets: [-12, -6, 0, 6, 12],
         collimated: false,
     },
+    dampeners: [
+        { x: 240, y: 260, radius: 18, phaseOffset: 0.0, period: 2.0, active: false, pulse: 0 },
+        { x: 240, y: 405, radius: 18, phaseOffset: 0.5, period: 2.0, active: false, pulse: 0 },
+        { x: 560, y: 260, radius: 18, phaseOffset: 1.0, period: 2.0, active: false, pulse: 0 },
+        { x: 560, y: 405, radius: 18, phaseOffset: 1.5, period: 2.0, active: false, pulse: 0 },
+    ],
 };
 
 // Track currently pressed movement keys
@@ -397,6 +403,17 @@ function updateBeam(dt) {
 }
 
 /**
+ * Update timing-based off-beat activation for acoustic dampeners.
+ */
+function updateDampeners() {
+    for (const d of gameState.dampeners) {
+        const cycle = (elapsedTime + d.phaseOffset) % d.period;
+        d.active = cycle < d.period * 0.45;
+        d.pulse = d.active ? 0.65 + 0.35 * Math.sin((cycle / (d.period * 0.45)) * Math.PI) : 0;
+    }
+}
+
+/**
  * Update game state.
  * @param {number} dt - Delta time in seconds since the last frame.
  */
@@ -405,6 +422,7 @@ function update(dt) {
 
     updatePlayer(dt);
     updateCollimator(dt);
+    updateDampeners();
     updateBeam(dt);
 
     for (const mote of motes) {
@@ -843,6 +861,50 @@ function drawPlayer(context) {
 }
 
 /**
+ * Draw off-beat acoustic dampener objects with active/inactive visual indicators.
+ */
+function drawDampeners(context) {
+    for (const d of gameState.dampeners) {
+        // Base stone housing
+        context.fillStyle = "#292234";
+        context.beginPath();
+        context.arc(d.x, d.y, d.radius + 4, 0, Math.PI * 2);
+        context.fill();
+
+        if (d.active) {
+            // Active acoustic dampening aura
+            context.fillStyle = `rgba(192, 132, 252, ${0.28 * d.pulse})`;
+            context.beginPath();
+            context.arc(d.x, d.y, d.radius + 10 * d.pulse, 0, Math.PI * 2);
+            context.fill();
+
+            context.strokeStyle = "#c084fc";
+            context.lineWidth = 3;
+            context.beginPath();
+            context.arc(d.x, d.y, d.radius, 0, Math.PI * 2);
+            context.stroke();
+
+            context.fillStyle = "#e9d5ff";
+            context.beginPath();
+            context.arc(d.x, d.y, 6, 0, Math.PI * 2);
+            context.fill();
+        } else {
+            // Inactive state
+            context.strokeStyle = "rgba(148, 163, 184, 0.35)";
+            context.lineWidth = 2;
+            context.beginPath();
+            context.arc(d.x, d.y, d.radius, 0, Math.PI * 2);
+            context.stroke();
+
+            context.fillStyle = "rgba(148, 163, 184, 0.2)";
+            context.beginPath();
+            context.arc(d.x, d.y, 5, 0, Math.PI * 2);
+            context.fill();
+        }
+    }
+}
+
+/**
  * Render the current frame to the canvas.
  * @param {CanvasRenderingContext2D} context - The 2D rendering context.
  */
@@ -851,6 +913,7 @@ function render(context) {
     drawAmphitheaterTiers(context);
     drawCentralWalkway(context);
     drawMarimbaPlatforms(context);
+    drawDampeners(context);
     drawConnectingPaths(context);
     drawBeam(context);
     drawBeamSource(context);
