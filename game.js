@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 12 - Add sentry patrol system
+ * Phase 13 - Implement collision and hazard system
  */
 
 const PITCH_PRESETS = [
@@ -114,6 +114,8 @@ const gameState = {
         { x: 375, y: 310, radius: 13, speed: 65, minY: 280, maxY: 540, dir: 1, detectionRadius: 72, state: "patrol" },
         { x: 425, y: 500, radius: 13, speed: 65, minY: 280, maxY: 540, dir: -1, detectionRadius: 72, state: "patrol" },
     ],
+    status: "playing", // "playing" | "detected"
+    failureReason: "",
 };
 
 function addNoise(amount) {
@@ -128,6 +130,10 @@ const keysPressed = new Set();
 window.addEventListener("keydown", (e) => {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
         e.preventDefault();
+    }
+    if (e.code === "Enter" && gameState.status === "detected") {
+        resetAfterDetection();
+        return;
     }
     if (e.code === "Digit1") {
         gameState.collimator.selectedNode = "nodeA";
@@ -485,18 +491,65 @@ function updateSentries(dt) {
 }
 
 /**
+ * Reset player, sentries, and noise after a detection failure.
+ */
+function resetAfterDetection() {
+    gameState.player.x = 400;
+    gameState.player.y = 490;
+    gameState.sound.noiseLevel = 0;
+    gameState.sound.alerted = false;
+    gameState.sentries[0].x = 375;
+    gameState.sentries[0].y = 310;
+    gameState.sentries[0].state = "patrol";
+    gameState.sentries[1].x = 425;
+    gameState.sentries[1].y = 500;
+    gameState.sentries[1].state = "patrol";
+    gameState.status = "playing";
+    gameState.failureReason = "";
+}
+
+/**
+ * Check sprite collisions between the player, sentries, and active acoustic dampeners.
+ */
+function checkHazardsAndCollisions() {
+    const { player, sentries, dampeners } = gameState;
+
+    for (const sentry of sentries) {
+        const dist = Math.hypot(player.x - sentry.x, player.y - sentry.y);
+        if (dist < player.radius + sentry.radius) {
+            gameState.status = "detected";
+            gameState.failureReason = "Caught by a Sound-Sensitive Sentry!";
+            return;
+        }
+    }
+
+    for (const d of dampeners) {
+        if (!d.active) continue;
+        const dist = Math.hypot(player.x - d.x, player.y - d.y);
+        if (dist < player.radius + d.radius) {
+            gameState.status = "detected";
+            gameState.failureReason = "Struck by an Active Acoustic Dampener!";
+            return;
+        }
+    }
+}
+
+/**
  * Update game state.
  * @param {number} dt - Delta time in seconds since the last frame.
  */
 function update(dt) {
     elapsedTime += dt;
 
-    updatePlayer(dt);
-    updateCollimator(dt);
-    updateDampeners();
-    updateBeam(dt);
-    updateSoundDetection(dt);
-    updateSentries(dt);
+    if (gameState.status === "playing") {
+        updatePlayer(dt);
+        updateCollimator(dt);
+        updateDampeners();
+        updateBeam(dt);
+        updateSoundDetection(dt);
+        updateSentries(dt);
+        checkHazardsAndCollisions();
+    }
 
     for (const mote of motes) {
         mote.y += mote.speedY * dt;
@@ -1053,6 +1106,43 @@ function drawSentries(context) {
 }
 
 /**
+ * Draw warning indicators and the detection failure overlay.
+ */
+function drawHazardWarnings(context) {
+    const anyAlert = gameState.sentries.some((s) => s.state === "alert");
+
+    if (anyAlert && gameState.status === "playing") {
+        const pulse = 0.35 + 0.25 * Math.sin(elapsedTime * 8);
+        context.strokeStyle = `rgba(248, 113, 113, ${pulse})`;
+        context.lineWidth = 8;
+        context.strokeRect(4, 4, GAME_CONFIG.width - 8, GAME_CONFIG.height - 8);
+
+        context.fillStyle = "#f87171";
+        context.font = "bold 13px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText("WARNING: SENTRY ALERTED", GAME_CONFIG.width / 2, 28);
+    }
+
+    if (gameState.status === "detected") {
+        context.fillStyle = "rgba(15, 10, 20, 0.78)";
+        context.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+
+        context.fillStyle = "#f87171";
+        context.font = "bold 34px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText("DETECTED", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 20);
+
+        context.fillStyle = "#e6edf3";
+        context.font = "16px system-ui, sans-serif";
+        context.fillText(gameState.failureReason, GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 16);
+
+        context.fillStyle = "#94a3b8";
+        context.font = "14px system-ui, sans-serif";
+        context.fillText("Press Enter to Retry", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 52);
+    }
+}
+
+/**
  * Render the current frame to the canvas.
  * @param {CanvasRenderingContext2D} context - The 2D rendering context.
  */
@@ -1072,6 +1162,7 @@ function render(context) {
     drawPillars(context);
     drawAtmosphere(context);
     drawNoiseMeter(context);
+    drawHazardWarnings(context);
 }
 
 /**
