@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 16 - Complete Level 1 gameplay
+ * Phase 17 - Build Level 2 advanced environment
  */
 
 const PITCH_PRESETS = [
@@ -57,6 +57,16 @@ const gameState = {
             pitchAngle: 0,
             pitchIndex: 2,
             color: "#6ee7b7",
+        },
+        nodeC: {
+            x: 545,
+            y: 332,
+            radius: 18,
+            slitWidth: 20,
+            pitchAngle: 0,
+            pitchIndex: 2,
+            color: "#6ee7b7",
+            enabled: false,
         },
     },
     targetAperture: {
@@ -143,6 +153,12 @@ function loadLevel(levelNumber) {
     if (levelNumber === 1) {
         gameState.levelConfig.dampenersEnabled = false;
         gameState.levelConfig.sentriesEnabled = false;
+        gameState.collimator.nodeC.enabled = false;
+        gameState.paths = [
+            { from: "source", to: "nodeA" },
+            { from: "nodeA", to: "nodeB" },
+            { from: "nodeB", to: "targetAperture" },
+        ];
         gameState.targetAperture.positions = [{ x: 665, y: 332, label: "Center" }];
         gameState.targetAperture.activeIndex = 0;
         gameState.targetAperture.x = 665;
@@ -177,6 +193,19 @@ function loadLevel(levelNumber) {
         gameState.collimator.nodeB.pitchIndex = 4;
         gameState.collimator.nodeB.pitchAngle = PITCH_PRESETS[4].pitchAngle;
         gameState.collimator.nodeB.slitWidth = PITCH_PRESETS[4].slitWidth;
+
+        gameState.collimator.nodeC.enabled = true;
+        gameState.collimator.nodeC.pitchIndex = 1;
+        gameState.collimator.nodeC.pitchAngle = PITCH_PRESETS[1].pitchAngle;
+        gameState.collimator.nodeC.slitWidth = PITCH_PRESETS[1].slitWidth;
+
+        gameState.paths = [
+            { from: "source", to: "nodeA" },
+            { from: "nodeA", to: "nodeB" },
+            { from: "nodeB", to: "nodeC" },
+            { from: "nodeC", to: "targetAperture" },
+            { from: "source", to: "targetAperture" },
+        ];
     }
 }
 
@@ -212,6 +241,8 @@ window.addEventListener("keydown", (e) => {
         gameState.collimator.selectedNode = "nodeA";
     } else if (e.code === "Digit2") {
         gameState.collimator.selectedNode = "nodeB";
+    } else if (e.code === "Digit3" && gameState.collimator.nodeC.enabled) {
+        gameState.collimator.selectedNode = "nodeC";
     } else if (e.code === "Space") {
         const ta = gameState.targetAperture;
         ta.activeIndex = (ta.activeIndex + 1) % ta.positions.length;
@@ -468,6 +499,19 @@ function updateBeam(dt) {
             p.y = collimator.nodeB.y + offsetB * 0.45;
             p.vx = Math.cos(collimator.nodeB.pitchAngle) * beam.speed;
             p.vy = Math.sin(collimator.nodeB.pitchAngle) * beam.speed;
+        }
+
+        // Optional Level 2 third collimator nodeC
+        if (collimator.nodeC.enabled && !p.passedC && p.x >= collimator.nodeC.x) {
+            p.passedC = true;
+            const offsetC = p.y - collimator.nodeC.y;
+            if (Math.abs(offsetC) > collimator.nodeC.slitWidth / 2) {
+                beam.particles.splice(i, 1);
+                continue;
+            }
+            p.y = collimator.nodeC.y + offsetC * 0.4;
+            p.vx = Math.cos(collimator.nodeC.pitchAngle) * beam.speed;
+            p.vy = Math.sin(collimator.nodeC.pitchAngle) * beam.speed;
         }
 
         if (p.life >= p.maxLife || p.x > GAME_CONFIG.width + 30) {
@@ -852,6 +896,7 @@ function drawConnectingPaths(context) {
         source: gameState.source,
         nodeA: gameState.collimator.nodeA,
         nodeB: gameState.collimator.nodeB,
+        nodeC: gameState.collimator.nodeC,
         targetAperture: gameState.targetAperture,
     };
 
@@ -965,6 +1010,9 @@ function drawCollimator(context) {
         { key: "nodeA", label: "1", node: gameState.collimator.nodeA },
         { key: "nodeB", label: "2", node: gameState.collimator.nodeB },
     ];
+    if (gameState.collimator.nodeC.enabled) {
+        entries.push({ key: "nodeC", label: "3", node: gameState.collimator.nodeC });
+    }
 
     for (const { key, label, node } of entries) {
         const isSelected = gameState.collimator.selectedNode === key;
