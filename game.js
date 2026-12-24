@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 07 - Add beam narrowing mechanics
+ * Phase 08 - Implement target aperture system
  */
 
 const GAME_CONFIG = {
@@ -56,6 +56,13 @@ const gameState = {
         innerRadius: 12,
         color: "#93c5fd",
         aligned: false,
+        status: "idle", // "idle" | "aligned" | "misaligned"
+        activeIndex: 1,
+        positions: [
+            { x: 665, y: 255, label: "Upper" },
+            { x: 665, y: 332, label: "Center" },
+            { x: 665, y: 410, label: "Lower" },
+        ],
     },
     paths: [
         { from: "source", to: "nodeA" },
@@ -92,6 +99,11 @@ window.addEventListener("keydown", (e) => {
         gameState.collimator.selectedNode = "nodeA";
     } else if (e.code === "Digit2") {
         gameState.collimator.selectedNode = "nodeB";
+    } else if (e.code === "Space") {
+        const ta = gameState.targetAperture;
+        ta.activeIndex = (ta.activeIndex + 1) % ta.positions.length;
+        ta.x = ta.positions[ta.activeIndex].x;
+        ta.y = ta.positions[ta.activeIndex].y;
     }
     keysPressed.add(e.code);
 });
@@ -340,7 +352,31 @@ function updateBeam(dt) {
         Math.abs(collimator.nodeB.pitchAngle) < 0.08;
     const narrowedSlit = collimator.nodeB.slitWidth <= 14;
     beam.collimated = alignedAngles && narrowedSlit;
-    gameState.targetAperture.aligned = beam.collimated;
+
+    // Check whether narrowed parallel rays hit the active target aperture
+    const ta = gameState.targetAperture;
+    let hitsTarget = 0;
+    let nearTargetPlane = 0;
+
+    for (const p of beam.particles) {
+        if (p.x >= ta.x - 16 && p.x <= ta.x + 16) {
+            nearTargetPlane++;
+            if (Math.abs(p.y - ta.y) <= ta.innerRadius) {
+                hitsTarget++;
+            }
+        }
+    }
+
+    if (hitsTarget > 0 && narrowedSlit) {
+        ta.aligned = true;
+        ta.status = "aligned";
+    } else if (nearTargetPlane > 0) {
+        ta.aligned = false;
+        ta.status = "misaligned";
+    } else {
+        ta.aligned = false;
+        ta.status = "idle";
+    }
 }
 
 /**
@@ -699,10 +735,31 @@ function drawCollimator(context) {
 }
 
 /**
- * Draw the target aperture receiver.
+ * Draw all target aperture positions and visual alignment feedback.
  */
 function drawTargetAperture(context) {
-    const { x, y, radius, innerRadius, color, aligned } = gameState.targetAperture;
+    const ta = gameState.targetAperture;
+
+    // Draw inactive aperture sockets
+    for (let i = 0; i < ta.positions.length; i++) {
+        if (i === ta.activeIndex) continue;
+        const pos = ta.positions[i];
+        context.strokeStyle = "rgba(147, 197, 253, 0.25)";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.arc(pos.x, pos.y, ta.radius - 4, 0, Math.PI * 2);
+        context.stroke();
+    }
+
+    const { x, y, radius, innerRadius, color, status } = ta;
+    const ringColor =
+        status === "aligned" ? "#6ee7b7" : status === "misaligned" ? "#f87171" : color;
+    const coreColor =
+        status === "aligned"
+            ? "rgba(110, 231, 183, 0.55)"
+            : status === "misaligned"
+            ? "rgba(248, 113, 113, 0.35)"
+            : "rgba(147, 197, 253, 0.25)";
 
     // Outer receiver housing
     context.fillStyle = "#2d2638";
@@ -711,17 +768,25 @@ function drawTargetAperture(context) {
     context.fill();
 
     // Aperture ring
-    context.strokeStyle = aligned ? "#6ee7b7" : color;
-    context.lineWidth = aligned ? 5 : 4;
+    context.strokeStyle = ringColor;
+    context.lineWidth = status === "idle" ? 4 : 5;
     context.beginPath();
     context.arc(x, y, radius, 0, Math.PI * 2);
     context.stroke();
 
     // Inner target core
-    context.fillStyle = aligned ? "rgba(110, 231, 183, 0.55)" : "rgba(147, 197, 253, 0.25)";
+    context.fillStyle = coreColor;
     context.beginPath();
     context.arc(x, y, innerRadius, 0, Math.PI * 2);
     context.fill();
+
+    // Alignment status label
+    if (status !== "idle") {
+        context.fillStyle = ringColor;
+        context.font = "bold 11px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText(status === "aligned" ? "ALIGNED" : "MISALIGNED", x, y - radius - 10);
+    }
 }
 
 /**
