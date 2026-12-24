@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 11 - Add sound detection mechanics
+ * Phase 12 - Add sentry patrol system
  */
 
 const PITCH_PRESETS = [
@@ -110,6 +110,10 @@ const gameState = {
         alerted: false,
         makingNoise: false,
     },
+    sentries: [
+        { x: 375, y: 310, radius: 13, speed: 65, minY: 280, maxY: 540, dir: 1, detectionRadius: 72, state: "patrol" },
+        { x: 425, y: 500, radius: 13, speed: 65, minY: 280, maxY: 540, dir: -1, detectionRadius: 72, state: "patrol" },
+    ],
 };
 
 function addNoise(amount) {
@@ -448,6 +452,39 @@ function updateSoundDetection(dt) {
 }
 
 /**
+ * Update sound-sensitive sentry patrols, detection zones, and alert states.
+ * @param {number} dt - Delta time in seconds.
+ */
+function updateSentries(dt) {
+    const { player, sound, sentries } = gameState;
+
+    for (const sentry of sentries) {
+        const distToPlayer = Math.hypot(player.x - sentry.x, player.y - sentry.y);
+        const heardPlayer = sound.alerted || (distToPlayer <= sentry.detectionRadius && sound.noiseLevel > 20);
+
+        if (heardPlayer) {
+            sentry.state = "alert";
+            if (distToPlayer > 1) {
+                const vx = (player.x - sentry.x) / distToPlayer;
+                const vy = (player.y - sentry.y) / distToPlayer;
+                sentry.x += vx * (sentry.speed * 1.35) * dt;
+                sentry.y += vy * (sentry.speed * 1.35) * dt;
+            }
+        } else {
+            sentry.state = "patrol";
+            sentry.y += sentry.dir * sentry.speed * dt;
+            if (sentry.y >= sentry.maxY) {
+                sentry.y = sentry.maxY;
+                sentry.dir = -1;
+            } else if (sentry.y <= sentry.minY) {
+                sentry.y = sentry.minY;
+                sentry.dir = 1;
+            }
+        }
+    }
+}
+
+/**
  * Update game state.
  * @param {number} dt - Delta time in seconds since the last frame.
  */
@@ -459,6 +496,7 @@ function update(dt) {
     updateDampeners();
     updateBeam(dt);
     updateSoundDetection(dt);
+    updateSentries(dt);
 
     for (const mote of motes) {
         mote.y += mote.speedY * dt;
@@ -978,6 +1016,43 @@ function drawNoiseMeter(context) {
 }
 
 /**
+ * Draw sound-sensitive sentries, their detection zones, and alert indicators.
+ */
+function drawSentries(context) {
+    for (const sentry of gameState.sentries) {
+        const isAlert = sentry.state === "alert";
+
+        // Detection zone circle
+        context.fillStyle = isAlert ? "rgba(248, 113, 113, 0.14)" : "rgba(251, 191, 36, 0.08)";
+        context.beginPath();
+        context.arc(sentry.x, sentry.y, sentry.detectionRadius, 0, Math.PI * 2);
+        context.fill();
+
+        context.strokeStyle = isAlert ? "rgba(248, 113, 113, 0.5)" : "rgba(251, 191, 36, 0.25)";
+        context.lineWidth = 1.5;
+        context.stroke();
+
+        // Sentry body
+        context.fillStyle = isAlert ? "#ef4444" : "#94a3b8";
+        context.beginPath();
+        context.arc(sentry.x, sentry.y, sentry.radius, 0, Math.PI * 2);
+        context.fill();
+
+        context.strokeStyle = isAlert ? "#fecaca" : "#e2e8f0";
+        context.lineWidth = 2;
+        context.stroke();
+
+        // Alert indicator
+        if (isAlert) {
+            context.fillStyle = "#f87171";
+            context.font = "bold 14px system-ui, sans-serif";
+            context.textAlign = "center";
+            context.fillText("!", sentry.x, sentry.y - sentry.radius - 8);
+        }
+    }
+}
+
+/**
  * Render the current frame to the canvas.
  * @param {CanvasRenderingContext2D} context - The 2D rendering context.
  */
@@ -992,6 +1067,7 @@ function render(context) {
     drawBeamSource(context);
     drawCollimator(context);
     drawTargetAperture(context);
+    drawSentries(context);
     drawPlayer(context);
     drawPillars(context);
     drawAtmosphere(context);
