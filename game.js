@@ -1,7 +1,15 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 08 - Implement target aperture system
+ * Phase 09 - Add mallet pitch mechanics
  */
+
+const PITCH_PRESETS = [
+    { note: "C4", pitchAngle: -0.26, slitWidth: 26 },
+    { note: "D4", pitchAngle: -0.13, slitWidth: 20 },
+    { note: "E4", pitchAngle: 0, slitWidth: 12 },
+    { note: "F4", pitchAngle: 0.13, slitWidth: 20 },
+    { note: "G4", pitchAngle: 0.26, slitWidth: 26 },
+];
 
 const GAME_CONFIG = {
     width: 800,
@@ -38,6 +46,7 @@ const gameState = {
             radius: 18,
             slitWidth: 28,
             pitchAngle: 0,
+            pitchIndex: 2,
             color: "#6ee7b7",
         },
         nodeB: {
@@ -46,6 +55,7 @@ const gameState = {
             radius: 18,
             slitWidth: 18,
             pitchAngle: 0,
+            pitchIndex: 2,
             color: "#6ee7b7",
         },
     },
@@ -104,6 +114,13 @@ window.addEventListener("keydown", (e) => {
         ta.activeIndex = (ta.activeIndex + 1) % ta.positions.length;
         ta.x = ta.positions[ta.activeIndex].x;
         ta.y = ta.positions[ta.activeIndex].y;
+    } else if (e.code === "KeyZ" || e.code === "KeyX") {
+        const node = gameState.collimator[gameState.collimator.selectedNode];
+        const step = e.code === "KeyZ" ? -1 : 1;
+        node.pitchIndex = Math.max(0, Math.min(PITCH_PRESETS.length - 1, node.pitchIndex + step));
+        const preset = PITCH_PRESETS[node.pitchIndex];
+        node.pitchAngle = preset.pitchAngle;
+        node.slitWidth = preset.slitWidth;
     }
     keysPressed.add(e.code);
 });
@@ -726,11 +743,12 @@ function drawCollimator(context) {
         context.fill();
         context.restore();
 
-        // Node index label
-        context.fillStyle = "rgba(230, 237, 243, 0.75)";
+        // Node index and mallet pitch label
+        const pitchNote = PITCH_PRESETS[node.pitchIndex].note;
+        context.fillStyle = "rgba(230, 237, 243, 0.85)";
         context.font = "11px system-ui, sans-serif";
         context.textAlign = "center";
-        context.fillText(label, node.x, node.y - node.radius - 12);
+        context.fillText(`${label} (${pitchNote})`, node.x, node.y - node.radius - 12);
     }
 }
 
