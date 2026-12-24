@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 15 - Develop Level 1 tutorial
+ * Phase 16 - Complete Level 1 gameplay
  */
 
 const PITCH_PRESETS = [
@@ -156,6 +156,27 @@ function loadLevel(levelNumber) {
         gameState.collimator.nodeB.pitchIndex = 3;
         gameState.collimator.nodeB.pitchAngle = PITCH_PRESETS[3].pitchAngle;
         gameState.collimator.nodeB.slitWidth = PITCH_PRESETS[3].slitWidth;
+    } else if (levelNumber === 2) {
+        gameState.levelConfig.dampenersEnabled = true;
+        gameState.levelConfig.sentriesEnabled = true;
+        gameState.targetAperture.positions = [
+            { x: 665, y: 255, label: "Upper" },
+            { x: 665, y: 332, label: "Center" },
+            { x: 665, y: 410, label: "Lower" },
+        ];
+        gameState.targetAperture.activeIndex = 1;
+        gameState.targetAperture.x = 665;
+        gameState.targetAperture.y = 332;
+        gameState.targetAperture.aligned = false;
+        gameState.targetAperture.status = "idle";
+
+        gameState.collimator.nodeA.pitchIndex = 0;
+        gameState.collimator.nodeA.pitchAngle = PITCH_PRESETS[0].pitchAngle;
+        gameState.collimator.nodeA.slitWidth = PITCH_PRESETS[0].slitWidth;
+
+        gameState.collimator.nodeB.pitchIndex = 4;
+        gameState.collimator.nodeB.pitchAngle = PITCH_PRESETS[4].pitchAngle;
+        gameState.collimator.nodeB.slitWidth = PITCH_PRESETS[4].slitWidth;
     }
 }
 
@@ -177,9 +198,15 @@ window.addEventListener("keydown", (e) => {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
         e.preventDefault();
     }
-    if (e.code === "Enter" && gameState.status === "detected") {
-        resetAfterDetection();
-        return;
+    if (e.code === "Enter") {
+        if (gameState.status === "detected") {
+            resetAfterDetection();
+            return;
+        }
+        if (gameState.status === "victory") {
+            loadLevel(gameState.hud.level + 1);
+            return;
+        }
     }
     if (e.code === "Digit1") {
         gameState.collimator.selectedNode = "nodeA";
@@ -613,6 +640,9 @@ function update(dt) {
         if (gameState.levelConfig.sentriesEnabled) {
             updateSentries(dt);
             checkHazardsAndCollisions();
+        }
+        if (gameState.beam.collimated && gameState.targetAperture.aligned) {
+            gameState.status = "victory";
         }
     }
 
@@ -1309,6 +1339,28 @@ function drawHazardWarnings(context) {
         context.fillStyle = "#94a3b8";
         context.font = "14px system-ui, sans-serif";
         context.fillText("Press Enter to Retry", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 52);
+    }
+
+    if (gameState.status === "victory") {
+        context.fillStyle = "rgba(15, 10, 20, 0.78)";
+        context.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+
+        context.fillStyle = "#6ee7b7";
+        context.font = "bold 34px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText(`LEVEL ${gameState.hud.level} COMPLETE!`, GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 20);
+
+        context.fillStyle = "#e6edf3";
+        context.font = "16px system-ui, sans-serif";
+        context.fillText("All parallel rays narrowed and aligned!", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 16);
+
+        context.fillStyle = "#f5d061";
+        context.font = "14px system-ui, sans-serif";
+        context.fillText(
+            `Press Enter for Level ${gameState.hud.level + 1}`,
+            GAME_CONFIG.width / 2,
+            GAME_CONFIG.height / 2 + 52
+        );
     }
 }
 
