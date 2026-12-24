@@ -1,6 +1,6 @@
 /**
  * Malimba Collimator Game 2D
- * Phase 19 - Add game states and restart
+ * Phase 20 - Final testing and optimization
  */
 
 const PITCH_PRESETS = [
@@ -149,6 +149,8 @@ function loadLevel(levelNumber) {
     gameState.failureReason = "";
     gameState.sound.noiseLevel = 0;
     gameState.sound.alerted = false;
+    gameState.beam.particles = [];
+    gameState.collimator.selectedNode = "nodeA";
 
     if (levelNumber === 1) {
         gameState.levelConfig.dampenersEnabled = false;
@@ -1549,7 +1551,7 @@ function gameLoop(timestamp) {
         lastTimestamp = timestamp;
     }
 
-    const dt = (timestamp - lastTimestamp) / 1000;
+    const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
     lastTimestamp = timestamp;
 
     update(dt);
